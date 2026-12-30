@@ -36,6 +36,8 @@ class ResNetDescriptor(torch.nn.Module):
         self.aggregation = aggregation
         for parameter in self.backbone.parameters():
             parameter.requires_grad_(backbone_training == "full")
+        self.backbone = create_feature_extractor(resnet, return_nodes={f'layer3': "features"})
+        self.p = torch.nn.Parameter(torch.tensor([3.0]))
 
     def forward(self, images):
         features = self.extract_features(images)
@@ -44,9 +46,7 @@ class ResNetDescriptor(torch.nn.Module):
 
     def extract_features(self, images):
         """Return the required spatial feature map from the ResNet backbone."""
-        raise NotImplementedError(
-            "Implement the required ResNet truncation and return its feature map."
-        )
+        return self.backbone(images)["features"]
 
     def pool_features(self, features):
         """Aggregate a spatial feature map into one vector per image."""
@@ -56,7 +56,8 @@ class ResNetDescriptor(torch.nn.Module):
 
     def gem_pool(self, features):
         """TODO: implement GeM pooling and return shape [batch, channels, 1, 1]."""
-        raise NotImplementedError("Students should implement GeM pooling.")
+        x = features.float().clamp(min=1e-6).pow(self.p)
+        return F.adaptive_avg_pool2d(x, 1).pow(1.0 / self.p)
 
     def train(self, mode=True):
         super().train(mode)
